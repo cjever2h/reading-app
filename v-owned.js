@@ -93,10 +93,10 @@ function manualModal(el, initial = {}) {
 }
 function scanModal(el) {
   const st={rows:[],busy:false,source:null};
-  const m=openModal(`<h3>책장 사진으로 추가</h3><p class="muted small">책장 전체를 한 번에 읽으면 제목이 섞일 수 있어요. 사진을 고른 뒤 <b>책등 한 권만 드래그해 자르고</b> 판독하세요. 판독한 제목을 확인·수정한 뒤에만 저장됩니다.</p>
+  const m=openModal(`<h3>책장 사진으로 추가</h3><p class="muted small">책장 전체나 책등 전체를 읽으면 제목이 섞일 수 있어요. 사진에서 <b>책등의 제목 글자 부분만 좁게 드래그해 자르고</b> 한 제목씩 판독하세요. 인식률이 낮으면 직접 고친 뒤 저장할 수 있어요.</p>
     <label class="btn primary block file-btn owned-file">사진 찍기·고르기<input type="file" accept="image/*" capture="environment" hidden data-file></label>
     <p class="muted small" data-status>사진은 판독에만 사용하고 저장하지 않아요.</p>
-    <div class="row gap wrap hidden" data-crop-actions><button class="btn" type="button" data-read-spine>책등 한 권 선택·판독</button><button class="btn small" type="button" data-read-another>다른 책등 추가 판독</button></div>
+    <div class="row gap wrap hidden" data-crop-actions><button class="btn" type="button" data-read-spine>제목 부분 선택·판독</button><button class="btn small" type="button" data-read-another>다른 제목 추가 판독</button></div>
     <div data-step2 class="hidden"><label>인식한 글자 <span class="muted small">책등 하나씩 읽은 결과예요. 틀린 제목은 직접 고쳐 주세요.</span><textarea class="w100 mt" rows="8" data-raw></textarea></label><div class="row end mt"><button class="btn primary" type="button" data-prepare>제목 후보 만들기</button></div></div>
     <div class="owned-candidates" data-candidates></div>
     <div class="row end gap mt"><button class="btn" type="button" data-close>닫기</button><button class="btn primary" type="button" data-save disabled>확인한 책 저장</button></div>`,{wide:true});
@@ -108,17 +108,17 @@ function scanModal(el) {
       try{
         const sameSize=(crop.width===st.source.width&&crop.height===st.source.height)||(crop.width===st.source.height&&crop.height===st.source.width);
         const areaRatio=(crop.width*crop.height)/(st.source.width*st.source.height);
-        if(sameSize||areaRatio>0.8){status.textContent='책등 영역이 충분히 좁혀지지 않았어요. 한 권의 책등만 드래그한 뒤 자르기 적용을 눌러 주세요.';return;}
+        if(sameSize||areaRatio>0.8){status.textContent='제목 글자 영역이 충분히 좁혀지지 않았어요. 제목 부분만 좁게 드래그한 뒤 자르기 적용을 눌러 주세요.';return;}
         const result=await recognizeSpine(crop,t=>{status.textContent=t;});
         const text=(result.text||'').trim();
-        if(text){m.el.querySelector('[data-step2]').classList.remove('hidden');raw.value=[raw.value.trim(),text].filter(Boolean).join('\n');status.textContent=`판독 완료 · 신뢰도 ${Math.round(result.confidence||0)}%. 제목을 확인하고, 필요하면 다른 책등도 추가 판독하세요.`;}
+        if(text){m.el.querySelector('[data-step2]').classList.remove('hidden');raw.value=[raw.value.trim(),text].filter(Boolean).join('\n');const confidence=Number.isFinite(result.confidence)?Math.round(result.confidence):null;const quality=confidence!==null&&confidence<60?' · 인식률이 낮아 직접 수정이 필요할 수 있어요.':'';status.textContent=`판독 완료${confidence!==null?` · 신뢰도 ${confidence}%`:''}${quality}. 제목을 확인하고, 필요하면 다른 제목도 추가 판독하세요.`;}
         else status.textContent='글자를 찾지 못했어요. 책등 영역을 더 크게 자르거나 제목을 직접 입력해 주세요.';
       }catch(err){status.textContent='판독에 실패했어요: '+err.message+' · 제목을 직접 입력할 수 있어요.';}
       finally{st.busy=false;m.el.querySelectorAll('[data-read-spine],[data-read-another]').forEach(b=>b.disabled=false);}
     });
   };
   input.onchange=async e=>{const file=e.target.files[0];input.value='';if(!file)return;status.textContent='사진을 준비하는 중이에요…';input.disabled=true;
-    try{st.source=await fileToCanvas(file,2600);m.el.querySelector('[data-crop-actions]').classList.remove('hidden');status.textContent='사진을 준비했어요. 책등 한 권 선택·판독을 눌러 한 권씩 잘라 주세요.';}
+    try{st.source=await fileToCanvas(file,2600);m.el.querySelector('[data-crop-actions]').classList.remove('hidden');status.textContent='사진을 준비했어요. 제목 부분 선택·판독을 눌러 책등의 제목 글자만 좁게 잘라 주세요.';}
     catch(err){status.textContent='사진을 열지 못했어요: '+err.message;}
     finally{input.disabled=false;}};
   m.el.querySelector('[data-read-spine]').onclick=chooseSpine;
