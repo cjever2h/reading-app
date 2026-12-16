@@ -78,6 +78,30 @@ export async function recognize(canvas, onProgress = () => {}) {
   return { text: (r.data.text || '').replace(/\n{3,}/g, '\n\n').trim(), source: 'browser', confidence: r.data.confidence };
 }
 
+/** 책등 한 권을 잘라 세로 텍스트 모드(PSM 5)로 판독 */
+export async function recognizeSpine(canvas, onProgress = () => {}) {
+  if (S.apiStatus?.ai) {
+    try {
+      onProgress('AI로 책등 글자 인식 중…');
+      const d = await db.api('ocr', { mime: 'image/jpeg', data: await toB64(await toBlob(canvas, 0.96)) });
+      if (d.text && d.text.trim()) return { text: d.text.trim(), source: 'ai' };
+    } catch { onProgress('AI 인식 실패, 세로 글자 모드로 바꿔요…'); }
+  }
+  progressCb = m => {
+    if (m.status === 'recognizing text') onProgress(`책등 판독 중 ${Math.round(m.progress * 100)}%`);
+    else if (/load|initializ/i.test(m.status || '')) onProgress('한국어 인식 준비 중…');
+  };
+  onProgress('책등 글자를 읽고 있어요…');
+  const w = await getWorker();
+  await w.setParameters({ tessedit_pageseg_mode: '5', user_defined_dpi: '300' });
+  try {
+    const r = await w.recognize(await toBlob(canvas, 0.96));
+    return { text: (r.data.text || '').replace(/\n{3,}/g, '\n\n').trim(), source: 'browser', confidence: r.data.confidence };
+  } finally {
+    await w.setParameters({ tessedit_pageseg_mode: '3' });
+  }
+}
+
 /** 예전 호출 방식 호환 */
 export async function runOcr(file, onProgress = () => {}) {
   return (await recognize(await fileToCanvas(file), onProgress)).text;
