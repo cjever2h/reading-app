@@ -12,10 +12,12 @@ import { renderStats } from './v-stats.js';
 import { renderSettings } from './v-settings.js';
 import { renderReview } from './v-review.js';
 import { renderReport } from './v-report.js';
+import { renderOwned } from './v-owned.js';
 
 const ROUTES = [
   [/^#\/home$/, renderHome, 'home'],
   [/^#\/library$/, renderLibrary, 'library'],
+  [/^#\/owned$/, renderOwned, 'owned'],
   [/^#\/book\/([\w-]+)(?:\/(\w+))?$/, renderBook, 'library'],
   [/^#\/timer(?:\/([\w-]+))?$/, renderTimer, 'timer'],
   [/^#\/db$/, renderDB, 'db'],
