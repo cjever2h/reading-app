@@ -37,6 +37,11 @@ async function saveOwned(row) {
   await persistOwned([...owned, item]);
   return item;
 }
+async function bookPhotoBlob(file) {
+  if(!file?.type?.startsWith('image/')) throw new Error('이미지 파일만 선택해 주세요.');
+  const canvas=await fileToCanvas(file,1600);
+  return new Promise((resolve,reject)=>canvas.toBlob(blob=>blob?resolve(blob):reject(new Error('사진을 변환하지 못했어요.')),'image/jpeg',0.84));
+}
 function catOptions(selected = '미분류') { return CATS.map(c => `<option value="${esc(c)}" ${c === selected ? 'selected' : ''}>${esc(c)}</option>`).join(''); }
 function cleanTitle(s) { return String(s || '').replace(/[|•·▪■□◆◇★☆]/g, ' ').replace(/\s+/g, ' ').replace(/^[\s\d.,:;()\[\]{}]+|[\s\d.,:;()\[\]{}]+$/g, '').trim(); }
 function getLines(text) {
@@ -69,7 +74,7 @@ function renderShelf(el) {
     ${!owned.length ? `<section class="owned-empty card"><div class="owned-empty-icon">▤</div><h2>내 책장을 채워보세요</h2><p class="muted">책장 사진에서 책등을 읽어 등록하거나, 한 권씩 직접 입력할 수 있어요.</p><div class="row center gap wrap"><button class="btn primary" data-scan>책장 사진으로 추가</button><button class="btn" data-manual>직접 추가</button></div></section>` : cats.length ? cats.map((cat, ci) => {
       const books = list.filter(b => (b.category || '미분류') === cat), read = books.filter(b => b.is_read).length;
       return `<section class="owned-category"><div class="owned-cat-head"><span class="owned-dot" style="--cat:${color(cat)}"></span><h2>${esc(cat)}</h2><span class="owned-cat-count">${books.length}</span><span class="owned-read-count">읽음 ${read}</span></div><div class="owned-shelf" style="--cat:${color(cat)}"><div class="owned-spines">${books.map((b,i) => `<article class="owned-spine ${b.is_read?'is-read':''}" style="--spine:${color(b.title)};--h:${150 + hash(b.title)%52}px" title="${esc(b.title)}${b.author ? ' · '+esc(b.author):''}">
-        <button class="spine-read" type="button" data-read="${b.id}" aria-label="${b.is_read?'읽음 해제':'읽음 표시'}: ${esc(b.title)}">${b.is_read?'✓':'○'}</button><span class="spine-title">${esc(b.title)}</span>${b.author?`<span class="spine-author">${esc(b.author)}</span>`:''}<button class="spine-del" type="button" data-del="${b.id}" aria-label="${esc(b.title)} 삭제">×</button>
+        <button class="spine-read" type="button" data-read="${b.id}" aria-label="${b.is_read?'읽음 해제':'읽음 표시'}: ${esc(b.title)}">${b.is_read?'✓':'○'}</button><button class="spine-photo ${b.photo_path?'has-photo':''}" type="button" data-photo="${b.id}" aria-label="${b.photo_path?'사진 보기 또는 변경':'사진 추가'}: ${esc(b.title)}" title="${b.photo_path?'사진 보기/변경':'사진 추가'}">▣</button><span class="spine-title">${esc(b.title)}</span>${b.author?`<span class="spine-author">${esc(b.author)}</span>`:''}<button class="spine-del" type="button" data-del="${b.id}" aria-label="${esc(b.title)} 삭제">×</button>
       </article>`).join('')}</div><div class="owned-rail"></div></div></section>`;
     }).join('') : `<p class="card muted owned-none">검색 결과가 없어요.</p>`}
     ${owned.length ? `<div class="owned-bottom-actions"><button class="btn owned-photo" data-scan>▣ 책장 사진으로 추가</button><button class="btn owned-manual" data-manual>＋ 직접 추가</button></div>` : ''}
@@ -79,7 +84,8 @@ function renderShelf(el) {
   el.querySelectorAll('[data-manual]').forEach(b=>b.onclick=()=>manualModal(el));
   el.querySelectorAll('[data-scan]').forEach(b=>b.onclick=()=>scanModal(el));
   el.querySelectorAll('[data-read]').forEach(b=>b.onclick=async()=>{const item=owned.find(x=>x.id===b.dataset.read);if(!item)return;try{await persistOwned(owned.map(x=>x.id===item.id?{...x,is_read:!x.is_read,updated_at:new Date().toISOString()}:x));renderShelf(el);}catch(e){toast('변경하지 못했어요: '+e.message);}});
-  el.querySelectorAll('[data-del]').forEach(b=>b.onclick=async()=>{const item=owned.find(x=>x.id===b.dataset.del);if(!item||!await confirmBox(`‘${item.title}’을(를) 소장도서에서 삭제할까요?`,'삭제'))return;try{await persistOwned(owned.filter(x=>x.id!==item.id));renderShelf(el);}catch(e){toast('삭제하지 못했어요: '+e.message);}});
+  el.querySelectorAll('[data-photo]').forEach(b=>b.onclick=()=>photoModal(el,b.dataset.photo));
+  el.querySelectorAll('[data-del]').forEach(b=>b.onclick=async()=>{const item=owned.find(x=>x.id===b.dataset.del);if(!item||!await confirmBox(`‘${item.title}’을(를) 소장도서에서 삭제할까요?`,'삭제'))return;try{await persistOwned(owned.filter(x=>x.id!==item.id));if(item.photo_path)await db.removePhoto(item.photo_path).catch(()=>{});renderShelf(el);}catch(e){toast('삭제하지 못했어요: '+e.message);}});
 }
 function manualModal(el, initial = {}) {
   const m=openModal(`<h3>${initial.title?'책 정보 확인':'소장도서 직접 추가'}</h3><form class="form owned-form" data-form>
@@ -90,6 +96,21 @@ function manualModal(el, initial = {}) {
     <div class="row end gap"><button type="button" class="btn" data-cancel>취소</button><button class="btn primary">소장도서에 추가</button></div></form>`);
   const f=m.el.querySelector('[data-form]');m.el.querySelector('[data-cancel]').onclick=()=>m.close();
   f.onsubmit=async e=>{e.preventDefault();const fd=new FormData(f);try{await saveOwned({title:String(fd.get('title')).trim(),author:String(fd.get('author')||'').trim()||null,publisher:String(fd.get('publisher')||'').trim()||null,category:fd.get('category'),is_read:fd.get('is_read')==='on',source:'manual'});m.close();toast('소장도서에 추가했어요');renderShelf(el);}catch(err){toast('저장 실패: '+err.message);}};
+}
+function photoModal(el, bookId) {
+  const book=owned.find(b=>b.id===bookId);if(!book)return;
+  const m=openModal(`<h3>책 사진 ${book.photo_path?'보기·변경':'추가'}</h3><p class="muted small">${esc(book.title)}</p>
+    <div class="owned-photo-preview"><p class="muted small" data-photo-empty>사진을 선택하면 미리보기가 여기에 표시돼요.</p><img class="hidden" data-photo-img alt="${esc(book.title)} 사진 미리보기"></div>
+    <label class="btn block owned-file">사진 찍기·고르기<input type="file" accept="image/*" capture="environment" hidden data-photo-file></label>
+    <p class="muted small" data-photo-status>사진은 계정의 비공개 저장소에 보관돼요.</p>
+    <div class="row end gap mt"><button class="btn danger" type="button" data-photo-remove ${book.photo_path?'':'disabled'}>사진 삭제</button><span class="grow"></span><button class="btn" type="button" data-photo-cancel>닫기</button><button class="btn primary" type="button" data-photo-save disabled>사진 저장</button></div>`,{wide:true});
+  const input=m.el.querySelector('[data-photo-file]'),img=m.el.querySelector('[data-photo-img]'),empty=m.el.querySelector('[data-photo-empty]'),status=m.el.querySelector('[data-photo-status]'),save=m.el.querySelector('[data-photo-save]');
+  let selected=null,previewUrl=null,busy=false;const initialPhotoPath=book.photo_path||null;
+  if(initialPhotoPath){status.textContent='저장된 사진을 불러오는 중…';db.photoUrl(initialPhotoPath).then(url=>{if(!url){if(!selected)status.textContent='저장된 사진을 불러오지 못했어요. 새 사진을 선택할 수 있어요.';return;}if(selected)return;img.src=url;img.classList.remove('hidden');empty.classList.add('hidden');status.textContent='현재 사진이에요. 새 사진을 선택하면 교체할 수 있어요.';}).catch(()=>{status.textContent='저장된 사진을 불러오지 못했어요. 새 사진을 선택할 수 있어요.';});}
+  input.onchange=e=>{const file=e.target.files[0];input.value='';if(!file)return;if(!file.type.startsWith('image/')){status.textContent='이미지 파일을 선택해 주세요.';return;}if(file.size>25*1024*1024){status.textContent='사진 파일은 25MB 이하로 선택해 주세요.';return;}selected=file;if(previewUrl)URL.revokeObjectURL(previewUrl);previewUrl=URL.createObjectURL(file);img.src=previewUrl;img.classList.remove('hidden');empty.classList.add('hidden');save.disabled=false;status.textContent='선택한 사진이에요. 저장하면 크기를 줄여 비공개 보관합니다.';};
+  m.el.querySelector('[data-photo-cancel]').onclick=()=>{if(previewUrl)URL.revokeObjectURL(previewUrl);m.close();};
+  save.onclick=async()=>{if(!selected||busy)return;busy=true;save.disabled=true;status.textContent='사진을 저장하는 중이에요…';let newPath=null,saved=false;const oldPath=initialPhotoPath;try{const blob=await bookPhotoBlob(selected);newPath=await db.uploadPhoto(blob,'owned-book.jpg');await persistOwned(owned.map(b=>b.id===bookId?{...b,photo_path:newPath,updated_at:new Date().toISOString()}:b));saved=true;if(oldPath)await db.removePhoto(oldPath).catch(()=>{});if(previewUrl)URL.revokeObjectURL(previewUrl);m.close();toast('책 사진을 저장했어요');renderShelf(el);}catch(err){if(newPath&&!saved)await db.removePhoto(newPath).catch(()=>{});status.textContent='사진 저장에 실패했어요: '+err.message;busy=false;save.disabled=false;}};
+  m.el.querySelector('[data-photo-remove]').onclick=async()=>{if(!initialPhotoPath||busy||!await confirmBox(`‘${book.title}’의 사진을 삭제할까요?`,'사진 삭제'))return;busy=true;try{await persistOwned(owned.map(b=>b.id===bookId?{...b,photo_path:null,updated_at:new Date().toISOString()}:b));await db.removePhoto(initialPhotoPath).catch(()=>{});if(previewUrl)URL.revokeObjectURL(previewUrl);m.close();toast('책 사진을 삭제했어요');renderShelf(el);}catch(err){status.textContent='사진 삭제에 실패했어요: '+err.message;busy=false;}};
 }
 function scanModal(el) {
   const st={rows:[],busy:false,source:null};
