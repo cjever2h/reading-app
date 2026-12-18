@@ -419,6 +419,13 @@ details.card summary { cursor: pointer; }
 .owned-form .check { display:flex; align-items:center; gap:.5rem; }.owned-form .check input { width:18px; height:18px; }
 .owned-photo-preview { min-height:180px; max-height:55vh; display:grid; place-items:center; overflow:auto; margin:.7rem 0; padding:.7rem; border:1px dashed var(--line); border-radius:12px; background:#f6f4ef; }
 .owned-photo-preview img { display:block; max-width:100%; max-height:50vh; object-fit:contain; border-radius:8px; }
+.owned-cover-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(130px,1fr)); gap:.55rem; max-height:42vh; overflow:auto; margin-top:.65rem; }
+.owned-cover-result { display:flex; flex-direction:column; gap:.45rem; padding:.55rem; text-align:left; color:var(--ink); background:var(--card); border:1px solid var(--line); border-radius:10px; cursor:pointer; }
+.owned-cover-result.selected { border:2px solid var(--accent); background:color-mix(in srgb,var(--accent) 9%,var(--card)); }
+.owned-cover-result img { width:100%; height:150px; object-fit:contain; background:#f6f4ef; border-radius:6px; }
+.owned-cover-result b,.owned-cover-result small { display:block; overflow:hidden; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; }
+.owned-cover-result small { margin-top:.2rem; color:var(--muted); font-size:.75rem; }
+.owned-cover-result .cover-load-error { visibility:hidden; }
 .owned-file { cursor:pointer; text-align:center; }.owned-candidates { display:flex; flex-direction:column; gap:.7rem; max-height:52vh; overflow:auto; margin-top:.7rem; }.owned-candidate { padding:.75rem; background:#faf9f5; border:1px solid var(--line); border-radius:12px; }.owned-candidate .row { align-items:flex-end; margin-bottom:.45rem; }.owned-candidate label { min-width:0; }.owned-suggestions { display:flex; gap:.35rem; flex-wrap:wrap; margin-top:.45rem; }.owned-suggestions .btn { white-space:normal; text-align:left; }
 @media(max-width:760px) { .owned-head { align-items:center; }.owned-head h1 { font-size:1.45rem; }.owned-total { gap:.22rem; padding:.45rem .55rem; }.owned-shelf { margin-left:-.25rem; margin-right:-.25rem; }.owned-bottom-actions { bottom:calc(4.3rem + env(safe-area-inset-bottom)); }.owned-spine { width:42px; } }
 @media(min-width:761px) { .owned-bottom-actions { position:static; max-width:520px; margin:1.3rem auto; background:none; } }
