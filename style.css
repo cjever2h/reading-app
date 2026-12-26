@@ -436,7 +436,7 @@ details.card summary { cursor: pointer; }
 .owned-scan-body { flex:1; min-width:0; display:flex; flex-direction:column; gap:.3rem; }
 .owned-scan-body input[data-v="title"], .owned-scan-body select[data-edition] { width:100%; min-width:0; }
 .owned-scan-body .row { align-items:center; margin:0; }
-.owned-scan-actions { position:sticky; bottom:-1px; display:flex; justify-content:flex-end; gap:.5rem; padding:.6rem 0; margin-top:.6rem; background:var(--card); }
+.owned-scan-actions { position:sticky; bottom:-1px; display:flex; justify-content:flex-end; gap:.5rem; padding:.6rem 0; margin-top:.6rem; background:var(--card); box-shadow:0 2rem 0 var(--card); }
 .owned-scan-actions .primary { flex:1; min-height:48px; }
 .owned-file { cursor:pointer; text-align:center; }.owned-candidates { display:flex; flex-direction:column; gap:.7rem; margin-top:.7rem; }.owned-candidate { padding:.75rem; background:#faf9f5; border:1px solid var(--line); border-radius:12px; }.owned-candidate .row { align-items:flex-end; margin-bottom:.45rem; }.owned-candidate label { min-width:0; }.owned-suggestions { display:flex; gap:.35rem; flex-wrap:wrap; margin-top:.45rem; }.owned-suggestions .btn { white-space:normal; text-align:left; }
 @media(max-width:760px) { .owned-head { align-items:center; }.owned-head h1 { font-size:1.45rem; }.owned-total { gap:.22rem; padding:.45rem .55rem; }.owned-shelf { margin-left:-.25rem; margin-right:-.25rem; }.owned-bottom-actions { bottom:calc(4.3rem + env(safe-area-inset-bottom)); }.owned-spine { width:42px; } }
