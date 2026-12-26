@@ -2,8 +2,8 @@
 import * as db from './db.js';
 import { S } from './db.js';
 import { esc, openModal, toast, confirmBox } from './ui.js';
-import { fileToCanvas, recognizeSpine } from './ocr.js';
-import { photoEditor } from './cert.js';
+import { fileToCanvas } from './ocr.js';
+import { readShelf, groupBooks, matchBook, titleQueries } from './shelf-ocr.js';
 
 const CATS = ['한국소설','외국소설','시·에세이','인문·교양','경제·경영','자기계발','역사','어린이·청소년','기타','미분류'];
 const COLORS = ['#d97e86','#9d70b1','#96a856','#d19a50','#618e9d','#c86e52','#6e7fa9','#8b9b72','#a47b61','#7b817d'];
@@ -43,23 +43,8 @@ async function bookPhotoBlob(file) {
   return new Promise((resolve,reject)=>canvas.toBlob(blob=>blob?resolve(blob):reject(new Error('사진을 변환하지 못했어요.')),'image/jpeg',0.84));
 }
 function catOptions(selected = '미분류') { return CATS.map(c => `<option value="${esc(c)}" ${c === selected ? 'selected' : ''}>${esc(c)}</option>`).join(''); }
-function cleanTitle(s) { return String(s || '').replace(/[|•·▪■□◆◇★☆]/g, ' ').replace(/\s+/g, ' ').replace(/^[\s\d.,:;()\[\]{}]+|[\s\d.,:;()\[\]{}]+$/g, '').trim(); }
-function getLines(text) {
-  const lines = String(text || '').replace(/\r/g, '').split('\n').map(cleanTitle).filter(x => x.length >= 2 && x.length <= 90 && /[가-힣a-zA-Z]/.test(x));
-  const seen = new Set();
-  return lines.filter(x => { const k = x.replace(/\s/g,'').toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, 35);
-}
-
 async function findBookInfo(q) {
   try { return (await db.api('search', { q, type: 'Title' })).items || []; } catch { return []; }
-}
-function similarity(a, b) {
-  const x = String(a).toLowerCase().replace(/[^가-힣a-z0-9]/g,''), y = String(b).toLowerCase().replace(/[^가-힣a-z0-9]/g,'');
-  if (!x || !y) return 0;
-  if (x === y) return 1;
-  if (x.length > 3 && (y.includes(x) || x.includes(y))) return Math.min(x.length,y.length)/Math.max(x.length,y.length);
-  let n=0; for(const ch of x) if(y.includes(ch)) n++;
-  return n/Math.max(x.length,y.length);
 }
 function renderShelf(el) {
   const list = owned.filter(b => (!onlyUnread || !b.is_read) && (!query || `${b.title} ${b.author || ''} ${b.category}`.toLowerCase().includes(query.toLowerCase())));
@@ -71,14 +56,14 @@ function renderShelf(el) {
       <div class="owned-total"><b>${owned.length}</b><span>보유</span><i></i><b>${totalRead}</b><span>읽음</span></div>
     </section>
     <section class="owned-tools"><label class="owned-search"><span aria-hidden="true">⌕</span><input type="search" value="${esc(query)}" placeholder="제목·저자·분야 검색" data-q></label><button type="button" class="btn small ${onlyUnread?'primary':''}" data-unread>${onlyUnread?'읽지 않은 책':'전체 책'}</button></section>
-    ${!owned.length ? `<section class="owned-empty card"><div class="owned-empty-icon">▤</div><h2>내 책장을 채워보세요</h2><p class="muted">책장 사진에서 책등을 읽어 등록하거나, 한 권씩 직접 입력할 수 있어요.</p><div class="row center gap wrap"><button class="btn primary" data-scan>책장 사진으로 추가</button><button class="btn" data-manual>직접 추가</button></div></section>` : cats.length ? cats.map((cat, ci) => {
+    ${!owned.length ? `<section class="owned-empty card"><div class="owned-empty-icon">▤</div><h2>내 책장을 채워보세요</h2><p class="muted">책장 사진 한 장으로 여러 권을 등록하거나, 한 권씩 직접 입력할 수 있어요.</p><div class="row center gap wrap"><button class="btn primary" data-scan>책장 사진으로 추가</button><button class="btn" data-manual>직접 추가</button></div></section>` : cats.length ? cats.map((cat, ci) => {
       const books = list.filter(b => (b.category || '미분류') === cat), read = books.filter(b => b.is_read).length;
       return `<section class="owned-category"><div class="owned-cat-head"><span class="owned-dot" style="--cat:${color(cat)}"></span><h2>${esc(cat)}</h2><span class="owned-cat-count">${books.length}</span><span class="owned-read-count">읽음 ${read}</span></div><div class="owned-shelf" style="--cat:${color(cat)}"><div class="owned-spines">${books.map((b,i) => `<article class="owned-spine ${b.is_read?'is-read':''}" style="--spine:${color(b.title)};--h:${150 + hash(b.title)%52}px" title="${esc(b.title)}${b.author ? ' · '+esc(b.author):''}">
         <button class="spine-read" type="button" data-read="${b.id}" aria-label="${b.is_read?'읽음 해제':'읽음 표시'}: ${esc(b.title)}">${b.is_read?'✓':'○'}</button><button class="spine-photo ${b.cover_url?'has-photo':''}" type="button" data-photo="${b.id}" aria-label="${b.cover_url?'온라인 표지 보기 또는 변경':'온라인 서점 표지 찾기'}: ${esc(b.title)}" title="${b.cover_url?'표지 보기/변경':'온라인 표지 찾기'}">▣</button><span class="spine-title">${esc(b.title)}</span>${b.author?`<span class="spine-author">${esc(b.author)}</span>`:''}<button class="spine-del" type="button" data-del="${b.id}" aria-label="${esc(b.title)} 삭제">×</button>
       </article>`).join('')}</div><div class="owned-rail"></div></div></section>`;
     }).join('') : `<p class="card muted owned-none">검색 결과가 없어요.</p>`}
     ${owned.length ? `<div class="owned-bottom-actions"><button class="btn owned-photo" data-scan>▣ 책장 사진으로 추가</button><button class="btn owned-manual" data-manual>＋ 직접 추가</button></div>` : ''}
-    <p class="owned-note muted small">책등 인식은 초안으로 표시돼요. 제목과 정보를 확인한 뒤 직접 저장을 눌러야 책장에 추가됩니다.</p>`;
+    <p class="owned-note muted small">사진으로 읽은 책은 제목을 확인하고 등록 버튼을 눌러야 책장에 추가됩니다.</p>`;
   el.querySelector('[data-q]').oninput = e => { query=e.target.value; const pos=e.target.selectionStart; renderShelf(el); const inp=el.querySelector('[data-q]'); inp.focus(); inp.setSelectionRange(pos,pos); };
   el.querySelector('[data-unread]').onclick = () => { onlyUnread=!onlyUnread; renderShelf(el); };
   el.querySelectorAll('[data-manual]').forEach(b=>b.onclick=()=>manualModal(el));
@@ -115,53 +100,123 @@ function photoModal(el, bookId) {
   m.el.querySelector('[data-cover-remove]').onclick=async()=>{if(!book.cover_url||busy||!await confirmBox(`‘${book.title}’의 온라인 서점 표지를 삭제할까요?`,'표지 삭제'))return;busy=true;try{await persistOwned(owned.map(b=>b.id===bookId?{...b,cover_url:null,photo_path:null,updated_at:new Date().toISOString()}:b));if(book.photo_path)await db.removePhoto(book.photo_path).catch(()=>{});m.close();toast('표지를 삭제했어요');renderShelf(el);}catch(err){status.textContent='표지 삭제에 실패했어요: '+err.message;busy=false;}};
   search();
 }
+const MAX_SCAN = 15;
+const sameBook = (row, b) => (row.isbn13 && b.isbn13 === row.isbn13) || String(b.title).replace(/\s/g,'') === row.title.replace(/\s/g,'');
+function fillFromBook(row, book) {
+  Object.assign(row, { title: book.title, author: book.author || '', publisher: book.publisher || '', isbn13: book.isbn13 || '', cover_url: book.cover_url || '' });
+}
 function scanModal(el) {
-  const st={rows:[],busy:false,source:null};
-  const m=openModal(`<h3>책장 사진으로 추가</h3><p class="muted small">책장 전체나 책등 전체를 읽으면 제목이 섞일 수 있어요. 사진에서 <b>책등의 제목 글자 부분만 좁게 드래그해 자르고</b> 한 제목씩 판독하세요. 인식률이 낮으면 직접 고친 뒤 저장할 수 있어요.</p>
-    <label class="btn primary block file-btn owned-file">사진 찍기·고르기<input type="file" accept="image/*" capture="environment" hidden data-file></label>
-    <p class="muted small" data-status>사진은 판독에만 사용하고 저장하지 않아요.</p>
-    <div class="row gap wrap hidden" data-crop-actions><button class="btn" type="button" data-read-spine>제목 부분 선택·판독</button><button class="btn small" type="button" data-read-another>다른 제목 추가 판독</button></div>
-    <div data-step2 class="hidden"><label>인식한 글자 <span class="muted small">책등 하나씩 읽은 결과예요. 틀린 제목은 직접 고쳐 주세요.</span><textarea class="w100 mt" rows="8" data-raw></textarea></label><div class="row end mt"><button class="btn primary" type="button" data-prepare>제목 후보 만들기</button></div></div>
+  const st = { rows: [], run: 0, busy: false };
+  const m = openModal(`<h3>책장 사진으로 추가</h3>
+    <p class="muted small">책등이 보이게 가까이 찍으면 한 번에 여러 권(최대 ${MAX_SCAN}권)을 읽어요. 자르기는 필요 없어요.</p>
+    <div class="owned-pick">
+      <label class="btn primary owned-file">사진 찍기<input type="file" accept="image/*" capture="environment" hidden data-file></label>
+      <label class="btn owned-file">앨범에서 불러오기<input type="file" accept="image/*" hidden data-file></label>
+    </div>
+    <p class="muted small" data-status role="status">사진은 이 기기 안에서만 판독하고 저장하지 않아요.</p>
+    <img class="owned-scan-preview hidden" data-preview alt="선택한 책장 사진">
     <div class="owned-candidates" data-candidates></div>
-    <div class="row end gap mt"><button class="btn" type="button" data-close>닫기</button><button class="btn primary" type="button" data-save disabled>확인한 책 저장</button></div>`,{wide:true});
-  const status=m.el.querySelector('[data-status]'), input=m.el.querySelector('[data-file]'), raw=m.el.querySelector('[data-raw]');
-  const chooseSpine=()=>{
-    if(!st.source||st.busy)return;
-    st.busy=true; m.el.querySelectorAll('[data-read-spine],[data-read-another]').forEach(b=>b.disabled=true);
-    photoEditor(st.source,async crop=>{
-      try{
-        const sameSize=(crop.width===st.source.width&&crop.height===st.source.height)||(crop.width===st.source.height&&crop.height===st.source.width);
-        const areaRatio=(crop.width*crop.height)/(st.source.width*st.source.height);
-        if(sameSize||areaRatio>0.8){status.textContent='제목 글자 영역이 충분히 좁혀지지 않았어요. 제목 부분만 좁게 드래그한 뒤 자르기 적용을 눌러 주세요.';return;}
-        const result=await recognizeSpine(crop,t=>{status.textContent=t;});
-        const text=(result.text||'').trim();
-        if(text){m.el.querySelector('[data-step2]').classList.remove('hidden');raw.value=[raw.value.trim(),text].filter(Boolean).join('\n');const confidence=Number.isFinite(result.confidence)?Math.round(result.confidence):null;const quality=confidence!==null&&confidence<60?' · 인식률이 낮아 직접 수정이 필요할 수 있어요.':'';status.textContent=`판독 완료${confidence!==null?` · 신뢰도 ${confidence}%`:''}${quality}. 제목을 확인하고, 필요하면 다른 제목도 추가 판독하세요.`;}
-        else status.textContent='글자를 찾지 못했어요. 책등 영역을 더 크게 자르거나 제목을 직접 입력해 주세요.';
-      }catch(err){status.textContent='판독에 실패했어요: '+err.message+' · 제목을 직접 입력할 수 있어요.';}
-      finally{st.busy=false;m.el.querySelectorAll('[data-read-spine],[data-read-another]').forEach(b=>b.disabled=false);}
+    <div class="owned-scan-actions"><button class="btn" type="button" data-close>닫기</button><button class="btn primary" type="button" data-save disabled>선택한 책 등록</button></div>`, { wide: true });
+  const $ = sel => m.el.querySelector(sel);
+  const status = $('[data-status]'), box = $('[data-candidates]'), saveBtn = $('[data-save]'), preview = $('[data-preview]');
+  const inputs = [...m.el.querySelectorAll('[data-file]')];
+  const updateSave = () => {
+    const n = st.rows.filter(r => r.include && r.title.trim()).length;
+    saveBtn.disabled = st.busy || !n;
+    saveBtn.textContent = n ? `${n}권 한 번에 등록` : '선택한 책 등록';
+  };
+  const drawRow = (row, node) => {
+    node.className = 'owned-candidate owned-scan-row' + (row.include ? '' : ' off');
+    node.innerHTML = `<input type="checkbox" class="owned-scan-check" data-v="include" ${row.include?'checked':''} aria-label="등록할 책으로 선택">
+      ${row.cover_url ? `<img class="owned-scan-cover" src="${esc(row.cover_url)}" alt="" referrerpolicy="no-referrer">` : '<span class="owned-scan-cover none">표지 없음</span>'}
+      <div class="owned-scan-body">
+        <input data-v="title" value="${esc(row.title)}" aria-label="제목">
+        <div class="muted small">${esc([row.author, row.publisher].filter(Boolean).join(' · ') || '저자 정보 없음')}</div>
+        ${row.note ? `<div class="small warn-t">${esc(row.note)}</div>` : ''}
+        ${row.results.length ? `<select data-edition aria-label="다른 책·판본 고르기"><option value="">다른 책·판본 고르기</option>${row.results.map((b,i)=>`<option value="${i}">${esc(b.title)} · ${esc(b.publisher||'')}</option>`).join('')}</select>` : ''}
+        <div class="row gap wrap"><select data-v="category" aria-label="분야">${catOptions(row.category)}</select><label class="check"><input type="checkbox" data-v="is_read" ${row.is_read?'checked':''}> 읽음</label><button type="button" class="btn small ghost" data-find>제목으로 다시 찾기</button></div>
+      </div>`;
+    node.querySelectorAll('[data-v]').forEach(inp => inp.oninput = () => {
+      row[inp.dataset.v] = inp.type === 'checkbox' ? inp.checked : inp.value;
+      if (inp.dataset.v === 'include') node.classList.toggle('off', !row.include);
+      updateSave();
     });
+    const choose = async book => {
+      fillFromBook(row, book); row.include = true; row.note = ''; drawRow(row, node); updateSave();
+      row.category = await categoryOf(book); drawRow(row, node);
+    };
+    const edition = node.querySelector('[data-edition]');
+    if (edition) edition.onchange = () => { const b = row.results[+edition.value]; if (edition.value !== '' && b) choose(b); };
+    node.querySelector('[data-find]').onclick = async e => {
+      if (!row.title.trim()) return;
+      e.target.disabled = true; e.target.textContent = '찾는 중…';
+      row.results = (await findBookInfo(row.title.trim())).slice(0, 8);
+      if (row.results.length) choose(row.results[0]);
+      else { row.note = '검색 결과가 없어요. 제목을 고쳐 보세요.'; drawRow(row, node); }
+    };
   };
-  input.onchange=async e=>{const file=e.target.files[0];input.value='';if(!file)return;status.textContent='사진을 준비하는 중이에요…';input.disabled=true;
-    try{st.source=await fileToCanvas(file,2600);m.el.querySelector('[data-crop-actions]').classList.remove('hidden');status.textContent='사진을 준비했어요. 제목 부분 선택·판독을 눌러 책등의 제목 글자만 좁게 잘라 주세요.';}
-    catch(err){status.textContent='사진을 열지 못했어요: '+err.message;}
-    finally{input.disabled=false;}};
-  m.el.querySelector('[data-read-spine]').onclick=chooseSpine;
-  m.el.querySelector('[data-read-another]').onclick=chooseSpine;
-  const searchRow=async row=>{const known=S.books.find(b=>similarity(row.title,b.title)===1);if(known){row.title=known.title;row.author=known.author||row.author;row.publisher=known.publisher||row.publisher;row.isbn13=known.isbn13||'';row.cover_url=known.cover_url||'';row.category=catFrom(known.genre);row.selected={...known};row.results=[];drawRows();return;}row.loading=true;drawRows();const results=await findBookInfo(row.title);row.loading=false;row.results=results.slice(0,5);if(row.results.length){const best=[...row.results].sort((a,b)=>similarity(row.title,b.title)-similarity(row.title,a.title))[0];if(similarity(row.title,best.title)>=.62){row.selected=best;row.title=best.title;row.author=best.author||row.author;row.publisher=best.publisher||row.publisher;row.isbn13=best.isbn13||'';row.cover_url=best.cover_url||'';row.category=catFrom(best.aladin_category);}}drawRows();};
-  const drawRows=()=>{const box=m.el.querySelector('[data-candidates]');box.innerHTML=st.rows.map((r,i)=>`<article class="owned-candidate" data-row="${i}"><div class="row gap"><label class="grow">제목<input data-v="title" value="${esc(r.title)}"></label><button type="button" class="btn small ghost" data-search="${i}" ${r.loading?'disabled':''}>${r.loading?'검색 중…':'정보 찾기'}</button><button type="button" class="btn small ghost danger" data-remove="${i}" aria-label="후보 삭제">×</button></div>
-      <div class="row gap"><label class="grow">저자<input data-v="author" value="${esc(r.author||'')}" placeholder="저자"></label><label class="grow">출판사<input data-v="publisher" value="${esc(r.publisher||'')}" placeholder="출판사"></label></div>
-      <div class="row gap"><label class="grow">분야<select data-v="category">${catOptions(r.category||'미분류')}</select></label><label class="check"><input data-v="is_read" type="checkbox" ${r.is_read?'checked':''}> 읽음</label></div>
-      ${r.selected?`<div class="muted small">검색 자동완성: ${esc(r.selected.title)}${r.selected.author?' · '+esc(r.selected.author):''}</div>`:''}
-      ${r.results?.length?`<div class="owned-suggestions"><span class="muted small">다른 검색 결과</span>${r.results.map((a,j)=>`<button type="button" class="btn small ${r.selected?.isbn13===a.isbn13?'primary':''}" data-pick="${i}:${j}">${esc(a.title)}${a.author?' · '+esc(a.author):''}</button>`).join('')}</div>`:''}</article>`).join('');
-    box.querySelectorAll('[data-v]').forEach(inp=>inp.oninput=()=>{const row=st.rows[+inp.closest('[data-row]').dataset.row];row[inp.dataset.v]=inp.type==='checkbox'?inp.checked:inp.value;});
-    box.querySelectorAll('[data-search]').forEach(b=>b.onclick=()=>{const r=st.rows[+b.dataset.search];r.title=m.el.querySelector(`[data-row="${b.dataset.search}"] [data-v="title"]`).value.trim();if(r.title)searchRow(r);});
-    box.querySelectorAll('[data-remove]').forEach(b=>b.onclick=()=>{st.rows.splice(+b.dataset.remove,1);drawRows();});
-    box.querySelectorAll('[data-pick]').forEach(b=>b.onclick=()=>{const [i,j]=b.dataset.pick.split(':').map(Number),r=st.rows[i],a=r.results[j];r.selected=a;r.title=a.title;r.author=a.author||'';r.publisher=a.publisher||'';r.isbn13=a.isbn13||'';r.cover_url=a.cover_url||'';r.category=catFrom(a.aladin_category);drawRows();});
-    m.el.querySelector('[data-save]').disabled=!st.rows.length;
+  const categoryOf = async book => {
+    if (book.aladin_category) return catFrom(book.aladin_category);
+    if (!book.isbn13) return '미분류';
+    try { return catFrom((await db.api('lookup', { isbn: book.isbn13 })).item?.aladin_category); } catch { return '미분류'; }
   };
-  m.el.querySelector('[data-prepare]').onclick=async()=>{st.rows=getLines(m.el.querySelector('[data-raw]').value).map(title=>({title,author:'',publisher:'',category:'미분류',is_read:false,results:[],selected:null,loading:false}));drawRows();if(!st.rows.length){status.textContent='책 제목 후보가 없어요. 글자를 고친 뒤 다시 눌러 주세요.';return;}status.textContent=`${st.rows.length}개 제목 후보를 만들었어요. 앞의 12권은 도서 정보를 자동으로 찾아볼게요.`;for(const r of st.rows.slice(0,12))await searchRow(r);};
-  m.el.querySelector('[data-save]').onclick=async()=>{const b=m.el.querySelector('[data-save]');b.disabled=true;try{for(const r of st.rows){if(!r.title.trim())continue;await saveOwned({title:r.title.trim(),author:r.author?.trim()||null,publisher:r.publisher?.trim()||null,category:r.category||'미분류',is_read:!!r.is_read,isbn13:r.isbn13||null,cover_url:r.cover_url||null,source:'scan'});}m.close();toast(`${st.rows.length}권을 소장도서에 추가했어요`);renderShelf(el);}catch(err){toast('일부 저장에 실패했어요: '+err.message);b.disabled=false;}};
-  m.el.querySelector('[data-close]').onclick=()=>m.close();
+  const addRow = row => {
+    st.rows.push(row);
+    const node = document.createElement('article');
+    box.appendChild(node);
+    drawRow(row, node);
+    return node;
+  };
+  const scan = async file => {
+    const run = ++st.run;
+    const alive = () => run === st.run && box.isConnected;
+    const say = t => { if (alive()) status.textContent = t; };
+    st.rows = []; st.busy = true; box.innerHTML = ''; updateSave();
+    inputs.forEach(i => i.disabled = true);
+    try {
+      say('사진을 준비하는 중이에요…');
+      const source = await fileToCanvas(file, 2600);
+      preview.src = source.toDataURL('image/jpeg', 0.7); preview.classList.remove('hidden');
+      const shelf = await readShelf(source, say);
+      const groups = groupBooks(shelf).filter(g => titleQueries(g).length);
+      const search = async (q, type) => (await db.api('search', { q, type })).items || [];
+      let count = 0;
+      for (let i = 0; i < groups.length && count < MAX_SCAN && alive(); i++) {
+        say(`서점에서 책을 찾는 중이에요… ${i + 1}/${groups.length} (찾은 책 ${count}권)`);
+        const found = await matchBook(groups[i], search);
+        const good = found.best && found.best.score >= 0.7;
+        const bigText = Math.max(...groups[i].map(l => l.size)) >= shelf.height * 0.025 && found.query.replace(/[^가-힣a-zA-Z]/g,'').length >= 4;
+        if (!good && !bigText) continue;
+        const row = { include: false, title: found.query, author: '', publisher: '', isbn13: '', cover_url: '', category: '미분류', is_read: false, results: found.results, note: '' };
+        if (good) {
+          fillFromBook(row, found.best.book);
+          if (st.rows.some(r => r.isbn13 && r.isbn13 === row.isbn13)) continue;
+          if (owned.some(b => sameBook(row, b))) row.note = '이미 소장도서에 있어요.';
+          else row.include = true;
+          row.category = await categoryOf(found.best.book);
+        } else row.note = '정확히 찾지 못했어요. 제목을 고쳐 다시 찾거나 목록에서 골라 주세요.';
+        if (!alive()) return;
+        addRow(row); count++; updateSave();
+      }
+      const ready = st.rows.filter(r => r.include).length;
+      say(st.rows.length ? `${st.rows.length}권을 읽었고 ${ready}권을 선택해 뒀어요. 제목을 확인한 뒤 아래 버튼을 눌러 주세요.` : '책 제목을 읽지 못했어요. 책등이 크게 보이도록 가까이에서 다시 찍어 주세요.');
+    } catch (err) {
+      say('판독에 실패했어요: ' + err.message);
+    } finally {
+      if (run === st.run) { st.busy = false; inputs.forEach(i => i.disabled = false); updateSave(); }
+    }
+  };
+  inputs.forEach(input => input.onchange = () => { const file = input.files[0]; input.value = ''; if (file) scan(file); });
+  saveBtn.onclick = async () => {
+    const picked = st.rows.filter(r => r.include && r.title.trim());
+    if (!picked.length) return;
+    saveBtn.disabled = true;
+    const stamp = new Date().toISOString();
+    const items = picked.map(r => ({ id: crypto.randomUUID(), title: r.title.trim(), author: r.author || null, publisher: r.publisher || null, category: r.category || '미분류', is_read: !!r.is_read, isbn13: r.isbn13 || null, cover_url: r.cover_url || null, source: 'scan', created_at: stamp, updated_at: stamp }));
+    try { await persistOwned([...owned, ...items]); m.close(); toast(`${items.length}권을 소장도서에 추가했어요`); renderShelf(el); }
+    catch (err) { toast('저장 실패: ' + err.message); updateSave(); }
+  };
+  $('[data-close]').onclick = () => { st.run++; m.close(); };
 }
 export async function renderOwned(el) {
   el.innerHTML='<div class="card muted">소장도서를 불러오는 중…</div>';

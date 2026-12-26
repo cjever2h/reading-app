@@ -426,6 +426,18 @@ details.card summary { cursor: pointer; }
 .owned-cover-result b,.owned-cover-result small { display:block; overflow:hidden; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; }
 .owned-cover-result small { margin-top:.2rem; color:var(--muted); font-size:.75rem; }
 .owned-cover-result .cover-load-error { visibility:hidden; }
-.owned-file { cursor:pointer; text-align:center; }.owned-candidates { display:flex; flex-direction:column; gap:.7rem; max-height:52vh; overflow:auto; margin-top:.7rem; }.owned-candidate { padding:.75rem; background:#faf9f5; border:1px solid var(--line); border-radius:12px; }.owned-candidate .row { align-items:flex-end; margin-bottom:.45rem; }.owned-candidate label { min-width:0; }.owned-suggestions { display:flex; gap:.35rem; flex-wrap:wrap; margin-top:.45rem; }.owned-suggestions .btn { white-space:normal; text-align:left; }
+.owned-pick { display:grid; grid-template-columns:1fr 1fr; gap:.6rem; }
+.owned-scan-preview { display:block; max-width:100%; max-height:22vh; margin:0 auto .4rem; border-radius:10px; }
+.owned-candidates .owned-scan-row { display:flex; flex:none; align-items:flex-start; gap:.6rem; }
+.owned-scan-row.off { opacity:.62; }
+.owned-scan-check { width:22px; height:22px; flex:none; margin-top:.4rem; }
+.owned-scan-cover { width:56px; height:80px; flex:none; object-fit:cover; border-radius:5px; background:#eee9df; }
+.owned-scan-cover.none { display:grid; place-items:center; text-align:center; font-size:.65rem; color:var(--muted); }
+.owned-scan-body { flex:1; min-width:0; display:flex; flex-direction:column; gap:.3rem; }
+.owned-scan-body input[data-v="title"], .owned-scan-body select[data-edition] { width:100%; min-width:0; }
+.owned-scan-body .row { align-items:center; margin:0; }
+.owned-scan-actions { position:sticky; bottom:-1px; display:flex; justify-content:flex-end; gap:.5rem; padding:.6rem 0; margin-top:.6rem; background:var(--card); }
+.owned-scan-actions .primary { flex:1; min-height:48px; }
+.owned-file { cursor:pointer; text-align:center; }.owned-candidates { display:flex; flex-direction:column; gap:.7rem; margin-top:.7rem; }.owned-candidate { padding:.75rem; background:#faf9f5; border:1px solid var(--line); border-radius:12px; }.owned-candidate .row { align-items:flex-end; margin-bottom:.45rem; }.owned-candidate label { min-width:0; }.owned-suggestions { display:flex; gap:.35rem; flex-wrap:wrap; margin-top:.45rem; }.owned-suggestions .btn { white-space:normal; text-align:left; }
 @media(max-width:760px) { .owned-head { align-items:center; }.owned-head h1 { font-size:1.45rem; }.owned-total { gap:.22rem; padding:.45rem .55rem; }.owned-shelf { margin-left:-.25rem; margin-right:-.25rem; }.owned-bottom-actions { bottom:calc(4.3rem + env(safe-area-inset-bottom)); }.owned-spine { width:42px; } }
 @media(min-width:761px) { .owned-bottom-actions { position:static; max-width:520px; margin:1.3rem auto; background:none; } }
